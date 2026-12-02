@@ -1,0 +1,6 @@
+{
+  "name": "GridGit",
+  "description": "Instant data-to-charts visual workspace with live spreadsheet sync, AI data preparation, and version-controlled team collaboration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
