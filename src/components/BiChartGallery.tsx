@@ -14,6 +14,10 @@ import {
   LayoutGrid,
   Grid3X3,
   GitCommitHorizontal,
+  Layers,
+  GitMerge,
+  Filter,
+  Pin,
 } from 'lucide-react';
 import {
   BiModelSummary,
@@ -21,6 +25,24 @@ import {
   formatBiMetric,
 } from '../utils/biAggregation';
 import { AllBiChartKind, exportBiChartPng } from '../utils/biChartExport';
+import { PresentationTheme } from '../types/gridgit';
+
+export const ALL_BI_CHART_ORDER: AllBiChartKind[] = [
+  'pie',
+  'donut',
+  'barbell',
+  'vertical-bar',
+  'ranked-bar',
+  'stacked-bar',
+  'line',
+  'area',
+  'waterfall',
+  'funnel',
+  'radar',
+  'scatter',
+  'treemap',
+  'heatmap',
+];
 
 interface BiChartGalleryProps {
   model: BiModelSummary;
@@ -30,9 +52,14 @@ interface BiChartGalleryProps {
   activeDimensionFilter: string;
   onCrossFilterDimension: (label: string) => void;
   columnsCount?: 2 | 3;
+  pinnedCharts?: AllBiChartKind[];
+  onTogglePinChart?: (kind: AllBiChartKind) => void;
+  singleChartKind?: AllBiChartKind;
+  presentationTheme?: PresentationTheme;
+  hideKpiStrip?: boolean;
 }
 
-interface ChartMeta {
+export interface ChartMeta {
   kind: AllBiChartKind;
   title: string;
   insight: string;
@@ -47,9 +74,28 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
   activeDimensionFilter,
   onCrossFilterDimension,
   columnsCount = 2,
+  pinnedCharts = [],
+  onTogglePinChart,
+  singleChartKind,
+  presentationTheme,
+  hideKpiStrip = false,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredWfIdx, setHoveredWfIdx] = useState<number | null>(null);
   const [expandedChart, setExpandedChart] = useState<AllBiChartKind | null>(null);
+
+  const accentColor =
+    presentationTheme === 'emerald_growth'
+      ? '#059669'
+      : presentationTheme === 'slate_minimal'
+      ? '#334155'
+      : '#4F46E5';
+  const primaryDark =
+    presentationTheme === 'emerald_growth'
+      ? '#064E3B'
+      : presentationTheme === 'slate_minimal'
+      ? '#1E293B'
+      : '#0F172A';
 
   const fmt = (v: number, compact = false) =>
     formatBiMetric(v, currency, isPercent, isCount, compact);
@@ -107,9 +153,15 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
       insight: model.insights.pie,
       icon: <PieIcon className="w-3.5 h-3.5 text-[#F59E0B]" />,
     },
+    donut: {
+      kind: 'donut',
+      title: 'Donut Ring Breakdown',
+      insight: model.insights.donut,
+      icon: <CircleDot className="w-3.5 h-3.5 text-[#4F46E5]" />,
+    },
     barbell: {
       kind: 'barbell',
-      title: `Barbell Range (${model.compareLabel} vs ${model.measureLabel})`,
+      title: `Barbell Gap (${model.compareLabel} vs ${model.measureLabel})`,
       insight: model.insights.barbell,
       icon: <GitCommitHorizontal className="w-3.5 h-3.5 text-[#4F46E5]" />,
     },
@@ -125,11 +177,11 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
       insight: model.insights.rankedBar,
       icon: <ListOrdered className="w-3.5 h-3.5 text-[#059669]" />,
     },
-    donut: {
-      kind: 'donut',
-      title: 'Donut Ring Breakdown',
-      insight: model.insights.donut,
-      icon: <CircleDot className="w-3.5 h-3.5 text-[#4F46E5]" />,
+    'stacked-bar': {
+      kind: 'stacked-bar',
+      title: 'Stacked Part-to-Whole Bar',
+      insight: model.insights.stackedBar,
+      icon: <Layers className="w-3.5 h-3.5 text-[#4F46E5]" />,
     },
     line: {
       kind: 'line',
@@ -142,6 +194,18 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
       title: 'Cumulative Area Volume',
       insight: model.insights.area,
       icon: <Activity className="w-3.5 h-3.5 text-[#059669]" />,
+    },
+    waterfall: {
+      kind: 'waterfall',
+      title: 'Waterfall Variance Bridge',
+      insight: model.insights.waterfall,
+      icon: <GitMerge className="w-3.5 h-3.5 text-[#059669]" />,
+    },
+    funnel: {
+      kind: 'funnel',
+      title: 'Conversion Funnel',
+      insight: model.insights.funnel,
+      icon: <Filter className="w-3.5 h-3.5 text-[#F59E0B]" />,
     },
     radar: {
       kind: 'radar',
@@ -469,6 +533,234 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
                         backgroundColor: item.value < 0 ? '#DC2626' : item.color,
                       }}
                     />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        );
+      }
+
+      case 'stacked-bar': {
+        return (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-600">
+              {model.stackedLegend.map((seg) => (
+                <span key={seg.name} className="inline-flex items-center gap-1">
+                  <span
+                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                    style={{ backgroundColor: seg.color }}
+                  />
+                  <span className="truncate max-w-[90px]">{seg.name}</span>
+                </span>
+              ))}
+            </div>
+            <svg viewBox="0 0 340 165" className={`w-full ${large ? 'h-72' : 'h-40'} overflow-visible`}>
+              {[0, 0.5, 1].map((t, i) => {
+                const y = 136 - t * 112;
+                return (
+                  <g key={i}>
+                    <line x1={34} y1={y} x2={332} y2={y} stroke="#E2E8F0" strokeDasharray="3 3" />
+                    <text
+                      x={30}
+                      y={y + 3}
+                      textAnchor="end"
+                      className="fill-slate-400 text-[9px] font-mono tabular-nums"
+                    >
+                      {fmt(model.maxStackedTotal * t, true)}
+                    </text>
+                  </g>
+                );
+              })}
+              {items.map((item, i) => {
+                const slotW = (332 - 38) / items.length;
+                const cx = 38 + i * slotW + slotW / 2;
+                const barW = Math.min(28, slotW * 0.62);
+                const active = hoveredIdx === item.idx || activeDimensionFilter === item.label;
+                let curY = 136;
+                const segTotal = item.stackedSegments.reduce((a, s) => a + s.value, 0);
+                return (
+                  <g
+                    key={item.label}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIdx(item.idx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    onClick={() => onCrossFilterDimension(item.label)}
+                  >
+                    {item.stackedSegments.map((seg, sIdx) => {
+                      const h = (seg.value / model.maxStackedTotal) * 112;
+                      if (h <= 0.5) return null;
+                      curY -= h;
+                      return (
+                        <rect
+                          key={`${item.label}-${sIdx}`}
+                          x={cx - barW / 2}
+                          y={curY}
+                          width={barW}
+                          height={h}
+                          fill={seg.color}
+                          stroke="#FFFFFF"
+                          strokeWidth={0.8}
+                          opacity={hoveredIdx !== null && !active ? 0.55 : 1}
+                        />
+                      );
+                    })}
+                    <text
+                      x={cx}
+                      y={Math.max(12, curY - 4)}
+                      textAnchor="middle"
+                      className="fill-[#0F172A] text-[8px] font-mono font-semibold tabular-nums"
+                    >
+                      {fmt(segTotal, true)}
+                    </text>
+                    <text x={cx} y={153} textAnchor="middle" className="fill-slate-500 text-[8.5px]">
+                      {item.label.length > 8 ? `${item.label.slice(0, 7)}…` : item.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        );
+      }
+
+      case 'waterfall': {
+        const steps = model.waterfallSteps;
+        const wfMax = model.waterfallMax;
+        return (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-600">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#059669]" />
+                Positive
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#DC2626]" />
+                Negative
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: primaryDark }} />
+                Total / Base
+              </span>
+            </div>
+            <svg viewBox="0 0 340 165" className={`w-full ${large ? 'h-72' : 'h-40'} overflow-visible`}>
+              {[0, 0.5, 1].map((t, i) => {
+                const y = 136 - t * 112;
+                return (
+                  <g key={i}>
+                    <line x1={34} y1={y} x2={332} y2={y} stroke="#E2E8F0" strokeDasharray="3 3" />
+                    <text
+                      x={30}
+                      y={y + 3}
+                      textAnchor="end"
+                      className="fill-slate-400 text-[9px] font-mono tabular-nums"
+                    >
+                      {fmt(wfMax * t, true)}
+                    </text>
+                  </g>
+                );
+              })}
+              {steps.map((step, i) => {
+                const slotW = (332 - 38) / Math.max(1, steps.length);
+                const cx = 38 + i * slotW + slotW / 2;
+                const barW = Math.min(26, slotW * 0.62);
+                const yTop = 136 - (Math.max(0, step.start, step.end) / wfMax) * 112;
+                const yBot = 136 - (Math.max(0, Math.min(step.start, step.end)) / wfMax) * 112;
+                const h = Math.max(3, yBot - yTop);
+                const fill =
+                  step.kind === 'positive'
+                    ? '#059669'
+                    : step.kind === 'negative'
+                    ? '#DC2626'
+                    : step.kind === 'start'
+                    ? accentColor
+                    : primaryDark;
+
+                const nextStep = steps[i + 1];
+                const connectorY = 136 - (Math.max(0, step.end) / wfMax) * 112;
+                const nextCx = 38 + (i + 1) * slotW + slotW / 2;
+
+                return (
+                  <g
+                    key={`${step.label}-${i}`}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredWfIdx(i)}
+                    onMouseLeave={() => setHoveredWfIdx(null)}
+                  >
+                    {nextStep && (
+                      <line
+                        x1={cx + barW / 2}
+                        y1={connectorY}
+                        x2={nextCx - barW / 2}
+                        y2={connectorY}
+                        stroke="#94A3B8"
+                        strokeDasharray="2 2"
+                        strokeWidth={1}
+                      />
+                    )}
+                    <rect
+                      x={cx - barW / 2}
+                      y={yTop}
+                      width={barW}
+                      height={h}
+                      rx={2.5}
+                      fill={fill}
+                      opacity={hoveredWfIdx !== null && hoveredWfIdx !== i ? 0.6 : 1}
+                    />
+                    <text
+                      x={cx}
+                      y={Math.max(11, yTop - 4)}
+                      textAnchor="middle"
+                      className="fill-[#0F172A] text-[7.5px] font-mono font-semibold tabular-nums"
+                    >
+                      {step.kind === 'positive' ? '+' : ''}
+                      {fmt(step.delta, true)}
+                    </text>
+                    <text x={cx} y={153} textAnchor="middle" className="fill-slate-500 text-[8px]">
+                      {step.label.length > 7 ? `${step.label.slice(0, 6)}…` : step.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        );
+      }
+
+      case 'funnel': {
+        const stages = model.funnelStages;
+        return (
+          <div className={`space-y-1.5 overflow-y-auto ${large ? 'max-h-72' : 'max-h-44'}`}>
+            {stages.map((stage, idx) => {
+              const widthPct = Math.max(24, stage.topPct);
+              const active = hoveredIdx === stage.idx || activeDimensionFilter === stage.label;
+              return (
+                <button
+                  key={stage.label}
+                  type="button"
+                  onMouseEnter={() => setHoveredIdx(stage.idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  onClick={() => onCrossFilterDimension(stage.label)}
+                  className={`w-full flex flex-col items-center py-0.5 rounded transition-colors cursor-pointer ${
+                    active ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div
+                    className="h-7 rounded-md px-2.5 flex items-center justify-between text-white text-[11px] font-semibold transition-all duration-300 shadow-2xs"
+                    style={{
+                      width: `${widthPct}%`,
+                      backgroundColor: stage.color,
+                      opacity: hoveredIdx !== null && !active ? 0.65 : 1,
+                    }}
+                  >
+                    <span className="truncate pr-1.5">{stage.label}</span>
+                    <span className="font-mono tabular-nums shrink-0 text-[10px]">
+                      {fmt(stage.value, true)}
+                    </span>
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500 tabular-nums mt-0.5">
+                    {stage.topPct.toFixed(1)}% of top
+                    {idx > 0 ? ` · ${stage.stepConversionPct.toFixed(0)}% step conv.` : ' · Top Stage'}
                   </div>
                 </button>
               );
@@ -838,95 +1130,147 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
     }
   };
 
-  const chartOrder: AllBiChartKind[] = [
-    'pie',
-    'barbell',
-    'vertical-bar',
-    'ranked-bar',
-    'donut',
-    'line',
-    'area',
-    'radar',
-    'scatter',
-    'treemap',
-    'heatmap',
-  ];
-
   const hoveredItem = hoveredIdx !== null ? model.items[hoveredIdx] : null;
+  const hoveredWfStep =
+    hoveredWfIdx !== null ? model.waterfallSteps[hoveredWfIdx] : null;
+
+  const hoverBanner = (hoveredItem || hoveredWfStep) && (
+    <div className="px-3.5 py-2 bg-[#0F172A] text-white rounded-lg text-xs flex flex-wrap items-center justify-between gap-3">
+      {hoveredWfStep ? (
+        <>
+          <span className="font-semibold">{hoveredWfStep.label} (Waterfall Bridge)</span>
+          <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+            <span>
+              Delta: {hoveredWfStep.delta >= 0 ? '+' : ''}
+              {fmt(hoveredWfStep.delta)}
+            </span>
+            <span className="text-amber-300">Running Total: {fmt(hoveredWfStep.end)}</span>
+          </div>
+        </>
+      ) : (
+        hoveredItem && (
+          <>
+            <span className="font-semibold">{hoveredItem.label}</span>
+            <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+              <span>
+                {model.measureLabel}: {fmt(hoveredItem.value)}
+              </span>
+              <span className="text-slate-300">
+                {model.compareLabel}: {fmt(hoveredItem.compareValue)}
+              </span>
+              <span className="text-amber-300">{hoveredItem.sharePct.toFixed(1)}% share</span>
+            </div>
+          </>
+        )
+      )}
+    </div>
+  );
+
+  // Single-chart presentation slide rendering mode with live interactive tooltips
+  if (singleChartKind) {
+    const meta = chartDefinitions[singleChartKind];
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+          <div>
+            <div className="flex items-center gap-2 text-base font-bold text-[#0F172A]">
+              {meta.icon}
+              <span>{meta.title}</span>
+            </div>
+            <p className="text-sm mt-1" style={{ color: accentColor }}>
+              {meta.insight}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              exportBiChartPng(
+                singleChartKind,
+                meta.title,
+                meta.insight,
+                model.items,
+                model.ranked,
+                currency,
+                isPercent,
+                isCount
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer no-print"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download PNG</span>
+          </button>
+        </div>
+
+        <div className="min-h-[24px]">{hoverBanner}</div>
+
+        <div className="py-2">{renderChartBody(singleChartKind, true)}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Auto-KPI Strip (5 Cards: Total, Average, Highest, Lowest, Variance %) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Total {model.measureLabel}</div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0F172A] truncate">
-            {isPercent ? `${model.average.toFixed(1)}% avg` : fmt(model.total, true)}
+      {/* Auto-KPI Strip (5 Cards: Total, Average, Highest, Lowest, Growth / Variance %) */}
+      {!hideKpiStrip && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="text-[11px] font-medium text-slate-500">Total {model.measureLabel}</div>
+            <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0F172A] truncate">
+              {isPercent ? `${model.average.toFixed(1)}% avg` : fmt(model.total, true)}
+            </div>
+            <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+              {model.items.length} {model.dimensionLabel.toLowerCase()}s
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-            {model.items.length} {model.dimensionLabel.toLowerCase()}s
-          </div>
-        </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Average</div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0F172A] truncate">
-            {fmt(model.average, true)}
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="text-[11px] font-medium text-slate-500">Average</div>
+            <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0F172A] truncate">
+              {fmt(model.average, true)}
+            </div>
+            <div className="text-[11px] text-slate-400 truncate">Per {model.dimensionLabel.toLowerCase()}</div>
           </div>
-          <div className="text-[11px] text-slate-400 truncate">Per {model.dimensionLabel.toLowerCase()}</div>
-        </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Highest</div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#059669] truncate">
-            {model.highest ? fmt(model.highest.value, true) : '—'}
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="text-[11px] font-medium text-slate-500">Highest</div>
+            <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#059669] truncate">
+              {model.highest ? fmt(model.highest.value, true) : '—'}
+            </div>
+            <div className="text-[11px] text-slate-600 truncate">
+              {model.highest?.label || 'No data'}
+            </div>
           </div>
-          <div className="text-[11px] text-slate-600 truncate">
-            {model.highest?.label || 'No data'}
-          </div>
-        </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Lowest</div>
-          <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#D97706] truncate">
-            {model.lowest ? fmt(model.lowest.value, true) : '—'}
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="text-[11px] font-medium text-slate-500">Lowest</div>
+            <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#D97706] truncate">
+              {model.lowest ? fmt(model.lowest.value, true) : '—'}
+            </div>
+            <div className="text-[11px] text-slate-600 truncate">
+              {model.lowest?.label || 'No data'}
+            </div>
           </div>
-          <div className="text-[11px] text-slate-600 truncate">
-            {model.lowest?.label || 'No data'}
-          </div>
-        </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-3.5 col-span-2 sm:col-span-1">
-          <div className="text-[11px] font-medium text-slate-500">% Difference</div>
-          <div
-            className={`mt-1 text-lg font-bold font-mono tabular-nums truncate ${
-              model.variancePct >= 0 ? 'text-[#4F46E5]' : 'text-red-600'
-            }`}
-          >
-            {model.variancePct >= 0 ? '+' : ''}
-            {model.variancePct.toFixed(1)}%
-          </div>
-          <div className="text-[11px] text-slate-400 truncate">vs {model.compareLabel}</div>
-        </div>
-      </div>
-
-      {/* Live Hover Banner */}
-      {hoveredItem && (
-        <div className="px-3.5 py-2 bg-[#0F172A] text-white rounded-lg text-xs flex flex-wrap items-center justify-between gap-3">
-          <span className="font-semibold">{hoveredItem.label}</span>
-          <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
-            <span>
-              {model.measureLabel}: {fmt(hoveredItem.value)}
-            </span>
-            <span className="text-slate-300">
-              {model.compareLabel}: {fmt(hoveredItem.compareValue)}
-            </span>
-            <span className="text-amber-300">{hoveredItem.sharePct.toFixed(1)}% share</span>
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 col-span-2 sm:col-span-1">
+            <div className="text-[11px] font-medium text-slate-500">Growth / Variance %</div>
+            <div
+              className={`mt-1 text-lg font-bold font-mono tabular-nums truncate ${
+                model.variancePct >= 0 ? 'text-[#4F46E5]' : 'text-red-600'
+              }`}
+            >
+              {model.variancePct >= 0 ? '+' : ''}
+              {model.variancePct.toFixed(1)}%
+            </div>
+            <div className="text-[11px] text-slate-400 truncate">vs {model.compareLabel}</div>
           </div>
         </div>
       )}
 
-      {/* Responsive All-Charts Grid (11 Synchronized Visuals) */}
+      {/* Live Hover Banner */}
+      {hoverBanner}
+
+      {/* Responsive All-Charts Grid (14 Corporate Synchronized Visuals) */}
       <div
         className={`grid gap-4 ${
           columnsCount === 3
@@ -934,15 +1278,17 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
             : 'grid-cols-1 md:grid-cols-2'
         }`}
       >
-        {chartOrder.map((kind) => {
+        {ALL_BI_CHART_ORDER.map((kind) => {
           const meta = chartDefinitions[kind];
           const isWideCard = kind === 'heatmap' && columnsCount === 2;
+          const isPinned = pinnedCharts.includes(kind);
+
           return (
             <article
               key={kind}
-              className={`bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3 ${
-                isWideCard ? 'md:col-span-2' : ''
-              }`}
+              className={`bg-white border rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors ${
+                isPinned ? 'border-[#4F46E5] ring-1 ring-[#4F46E5]/20' : 'border-slate-200'
+              } ${isWideCard ? 'md:col-span-2' : ''}`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -951,6 +1297,22 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
                     <span className="truncate">{meta.title}</span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {onTogglePinChart && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePinChart(kind)}
+                        title={isPinned ? 'Unpin from Presentation' : 'Pin to Presentation'}
+                        aria-label={`${isPinned ? 'Unpin' : 'Pin'} ${meta.title} to Presentation`}
+                        className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium border rounded-md cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                          isPinned
+                            ? 'bg-indigo-50 text-[#4F46E5] border-indigo-200'
+                            : 'text-slate-600 hover:text-[#0F172A] bg-[#F8FAFC] hover:bg-slate-100 border-slate-200'
+                        }`}
+                      >
+                        <Pin className="w-3 h-3" />
+                        <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1014,6 +1376,24 @@ export const BiChartGallery: React.FC<BiChartGalleryProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {onTogglePinChart && (
+                  <button
+                    type="button"
+                    onClick={() => onTogglePinChart(expandedChart)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
+                      pinnedCharts.includes(expandedChart)
+                        ? 'bg-indigo-50 text-[#4F46E5] border-indigo-200'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Pin className="w-3.5 h-3.5" />
+                    <span>
+                      {pinnedCharts.includes(expandedChart)
+                        ? 'Pinned to Presentation'
+                        : 'Pin to Presentation'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>

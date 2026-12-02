@@ -10,6 +10,8 @@ import {
   AlertCircle,
   X,
   Presentation,
+  Save,
+  FolderOpen,
 } from 'lucide-react';
 import { ActiveView, Collaborator, GridRepo, PrivacyMode } from '../types/gridgit';
 
@@ -27,10 +29,13 @@ interface TopWorkspaceBarProps {
   onForkRepo: () => void;
   onOpenInvite: () => void;
   onOpenPresentation: () => void;
+  onOpenSaveWorkspace: () => void;
+  onOpenSavedProjects: () => void;
+  savedProjectsCount: number;
+  pinnedChartsCount: number;
   aiStatusMessage: string | null;
   aiError: string | null;
   onDismissAiBanner: () => void;
-  unresolvedReviewCount: number;
 }
 
 export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
@@ -47,10 +52,13 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
   onForkRepo,
   onOpenInvite,
   onOpenPresentation,
+  onOpenSaveWorkspace,
+  onOpenSavedProjects,
+  savedProjectsCount,
+  pinnedChartsCount,
   aiStatusMessage,
   aiError,
   onDismissAiBanner,
-  unresolvedReviewCount,
 }) => {
   const [hoveredCollab, setHoveredCollab] = useState<string | null>(null);
 
@@ -70,19 +78,11 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
           <span>GridGit</span>
         </button>
 
-        {/* Zone 2: Clean Single-Line Nav Tabs */}
+        {/* Zone 2: Clean Single-Line Nav Tabs (Visual Studio & Templates) */}
         <nav className="flex items-center gap-7 h-full overflow-x-auto" aria-label="Workspace Views">
           {(
             [
               { id: 'spreadsheet', label: 'Visual Studio' },
-              { id: 'dashboard', label: 'Executive Summary' },
-              {
-                id: 'reviews',
-                label:
-                  unresolvedReviewCount > 0
-                    ? `PR Reviews & Audit (${unresolvedReviewCount})`
-                    : 'PR Reviews & Audit',
-              },
               { id: 'templates', label: 'Templates & Repos' },
             ] as const
           ).map((tab) => {
@@ -107,7 +107,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: 1 Primary CTA (Present Dashboard) */}
+        {/* Zone 3: 1 Primary CTA (Present to Leadership) */}
         <div className="flex items-center shrink-0">
           <button
             type="button"
@@ -115,7 +115,11 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
           >
             <Presentation className="w-3.5 h-3.5 text-[#F59E0B]" />
-            <span>Present Dashboard</span>
+            <span>
+              {pinnedChartsCount > 0
+                ? `Present to Leadership (${pinnedChartsCount})`
+                : 'Present to Leadership'}
+            </span>
           </button>
         </div>
       </header>
@@ -243,6 +247,27 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
               </div>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenSaveWorkspace}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#4F46E5] hover:bg-indigo-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Workspace</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSavedProjects}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <span>Saved Projects</span>
+            {savedProjectsCount > 0 && (
+              <span className="font-mono text-slate-500 tabular-nums">({savedProjectsCount})</span>
+            )}
+          </button>
 
           <button
             type="button"

@@ -2,12 +2,15 @@ import { BiDatum, CurrencySymbol, formatBiMetric } from './biAggregation';
 
 export type AllBiChartKind =
   | 'pie'
+  | 'donut'
   | 'barbell'
   | 'vertical-bar'
   | 'ranked-bar'
-  | 'donut'
+  | 'stacked-bar'
   | 'line'
   | 'area'
+  | 'waterfall'
+  | 'funnel'
   | 'radar'
   | 'scatter'
   | 'treemap'
@@ -227,6 +230,97 @@ export function exportBiChartPng(
       }
       x += w;
     });
+  } else if (kind === 'stacked-bar') {
+    const base = 460;
+    const h = 320;
+    const left = 64;
+    const w = 850;
+    const step = w / Math.max(1, items.length);
+    const barW = Math.min(54, step * 0.55);
+    const maxStack = Math.max(
+      1,
+      ...items.map((i) => i.absValue + Math.max(0, i.compareValue))
+    );
+
+    items.forEach((item, i) => {
+      const cx = left + i * step + step / 2;
+      const h1 = Math.max(4, (item.absValue / maxStack) * h);
+      const h2 = Math.max(0, (Math.max(0, item.compareValue) / maxStack) * h);
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(cx - barW / 2, base - h1, barW, h1);
+      if (h2 > 0) {
+        ctx.fillStyle = '#4F46E5';
+        ctx.fillRect(cx - barW / 2, base - h1 - h2, barW, h2);
+      }
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(fmt(item.value, true), cx, base - h1 - h2 - 8);
+      ctx.fillStyle = '#475569';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(item.label.slice(0, 12), cx, base + 24);
+    });
+    ctx.textAlign = 'left';
+  } else if (kind === 'waterfall') {
+    const base = 450;
+    const h = 310;
+    const left = 64;
+    const w = 850;
+    const steps = items.slice(0, 10);
+    const totalCount = steps.length + 1;
+    const stepW = w / Math.max(1, totalCount);
+    const barW = Math.min(48, stepW * 0.58);
+    let running = 0;
+    const points = steps.map((item) => {
+      const start = running;
+      running += item.value;
+      return { label: item.label, start, end: running, delta: item.value };
+    });
+    const maxRun = Math.max(
+      1,
+      running,
+      ...points.map((p) => Math.max(Math.abs(p.start), Math.abs(p.end)))
+    );
+    points.forEach((p, i) => {
+      const cx = left + i * stepW + stepW / 2;
+      const yTop = base - (Math.max(p.start, p.end) / maxRun) * h;
+      const yBot = base - (Math.min(p.start, p.end) / maxRun) * h;
+      ctx.fillStyle = p.delta >= 0 ? '#059669' : '#DC2626';
+      ctx.fillRect(cx - barW / 2, yTop, barW, Math.max(4, yBot - yTop));
+      ctx.fillStyle = '#475569';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.label.slice(0, 10), cx, base + 22);
+    });
+    const totalCx = left + steps.length * stepW + stepW / 2;
+    const totalH = Math.max(4, (Math.abs(running) / maxRun) * h);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(totalCx - barW / 2, base - totalH, barW, totalH);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(fmt(running, true), totalCx, base - totalH - 8);
+    ctx.fillText('Net Total', totalCx, base + 22);
+    ctx.textAlign = 'left';
+  } else if (kind === 'funnel') {
+    const stages = ranked.slice(0, 8);
+    const topMax = Math.max(1, stages[0]?.absValue ?? 1);
+    const rowH = Math.min(50, Math.floor(380 / Math.max(1, stages.length)));
+    stages.forEach((item, i) => {
+      const y = 120 + i * rowH;
+      const barWidth = Math.max(70, (item.absValue / topMax) * 560);
+      const x = 480 - barWidth / 2;
+      ctx.fillStyle = item.color;
+      ctx.fillRect(x, y, barWidth, Math.max(24, rowH - 8));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `${item.label.slice(0, 18)} · ${fmt(item.value, true)}`,
+        480,
+        y + Math.max(16, (rowH - 8) / 2 + 4)
+      );
+    });
+    ctx.textAlign = 'left';
   } else {
     // ranked-bar or heatmap
     const rowH = Math.min(48, Math.floor(380 / Math.max(1, ranked.length)));

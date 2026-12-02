@@ -456,20 +456,20 @@ export function parseQuickDataInput(rawText: string): ParsedInstantData | null {
 
 export const SAMPLE_DATA_PRESETS = [
   {
-    name: 'Monthly Expenses',
-    text: 'Housing: 2400, Groceries: 850, Cloud & SaaS: 620, Marketing: 1450, Travel: 980, Utilities: 340, Operations: 1120',
+    name: 'Quarterly Revenue vs Target',
+    text: 'Target vs Actual Revenue — Q1: 110k vs 120k, Q2: 140k vs 155k, Q3: 175k vs 190k, Q4: 210k vs 238k',
   },
   {
-    name: 'Target vs Actual (Barbell)',
-    text: 'Target vs Actual — Cloud Infra: 240k vs 215k, Paid Marketing: 120k vs 148k, R&D Core: 310k vs 292k, Customer Success: 165k vs 152k, EMEA Sales: 280k vs 325k',
+    name: 'Department Budget Allocation',
+    text: `Department, Region, Lead, Allocated Budget, Actual Spend, Variance %, Status
+Engineering, North America, Marcus Chen, 420000, 395000, =(D2-E2)/D2, Under Budget
+Marketing, EMEA, Elena Vance, 240000, 262000, =(D3-E3)/D3, Over Budget
+Sales, North America, Priya Nair, 310000, 294000, =(D4-E4)/D4, On Track
+Operations, APAC, Marcus Chen, 185000, 178000, =(D5-E5)/D5, Optimal
+Customer Success, EMEA, Sarah Jenkins, 145000, 139000, =(D6-E6)/D6, On Track`,
   },
   {
-    name: 'Product Sales',
-    text: `Product Line, Region, Owner, Revenue, Operating Cost, Profit Margin %, Status
-Enterprise Cloud, North America, Marcus Chen, 540000, 310000, =(D2-E2)/D2, Approved
-AI Analytics Suite, EMEA, Elena Vance, 420000, 245000, =(D3-E3)/D3, Approved
-Security Gateway, North America, Priya Nair, 315000, 198000, =(D4-E4)/D4, On Track
-Edge Telemetry, APAC, Marcus Chen, 260000, 205000, =(D5-E5)/D5, Needs Review
-University Licenses, LATAM, Prof. David Miller, 185000, 72000, =(D6-E6)/D6, Verified`,
+    name: 'Sales Funnel & Conversion',
+    text: 'Website Visitors: 120000, Qualified Leads: 38400, Product Demos: 11200, Proposals Sent: 4650, Closed Won Deals: 1840',
   },
 ];

@@ -56,6 +56,7 @@ import {
   BiWhatIfState,
   CurrencySymbol,
 } from '../utils/biAggregation';
+import { AllBiChartKind } from '../utils/biChartExport';
 import { BiChartGallery } from './BiChartGallery';
 
 export type WorkspaceLayoutMode = 'stacked' | 'split' | 'charts' | 'table';
@@ -107,13 +108,15 @@ interface SpreadsheetViewProps {
   onExtractUnstructuredAi: (rawText: string) => Promise<void>;
   extractingAi: boolean;
   onApiError: (msg: string) => void;
+  pinnedCharts: AllBiChartKind[];
+  onTogglePinChart: (kind: AllBiChartKind) => void;
 }
 
 const QUICK_AI_TWEAKS = [
   'Sort highest to lowest',
-  'Add 18% tax',
+  'Add 18% GST column',
+  'Calculate variance % vs target',
   'Remove duplicates',
-  'Flag values above average',
 ];
 
 export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
@@ -156,6 +159,8 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
   onExtractUnstructuredAi,
   extractingAi,
   onApiError,
+  pinnedCharts,
+  onTogglePinChart,
 }) => {
   const [selectedCell, setSelectedCell] = useState<{ rowIndex: number; col: ColKey }>({
     rowIndex: 0,
@@ -295,7 +300,7 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
       handleResetView();
       setNeedsAiExtract(false);
       setDetectedSummary(
-        `Loaded ${file.name} (${parsed.rows.length} rows) — all 11 charts synced`
+        `Loaded ${file.name} (${parsed.rows.length} rows) — all 14 charts synced`
       );
       setImportNotice(`Loaded ${parsed.rows.length} rows from ${file.name}`);
       setTimeout(() => setImportNotice(null), 4500);
@@ -401,7 +406,7 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
         formula: activeRaw,
         plainEnglish: data.plainEnglish,
         stepByStep: Array.isArray(data.stepByStep) ? data.stepByStep : [],
-        formulaLogic: data.formulaLogic || data.daxEquivalent || activeRaw,
+        formulaLogic: data.formulaLogic || activeRaw,
         tweakSuggestion: data.tweakSuggestion,
       });
     } catch (err) {
@@ -460,6 +465,8 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
       activeDimensionFilter={filters.dimensionFilter}
       onCrossFilterDimension={handleCrossFilterDimension}
       columnsCount={layoutMode === 'split' ? 2 : 3}
+      pinnedCharts={pinnedCharts}
+      onTogglePinChart={onTogglePinChart}
     />
   );
 
@@ -589,7 +596,7 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
           <div>
             <span className="text-xs font-bold text-[#0F172A]">Live-Synced Data Table</span>
             <span className="text-xs text-slate-500 ml-2">
-              Click any cell and type — all 11 charts update on every keystroke
+              Click any cell and type — all 14 charts &amp; slides update on every keystroke
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -933,7 +940,7 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
                 onClick={() => onSaveChartSnapshot('Committed instant dataset snapshot')}
                 className="text-xs font-semibold text-[#4F46E5] hover:underline cursor-pointer"
               >
-                Save Snapshot to Audit Log
+                Save Version Snapshot
               </button>
             </div>
           </div>
@@ -1207,7 +1214,7 @@ export const SpreadsheetView: React.FC<SpreadsheetViewProps> = ({
               type="text"
               value={aiPrompt}
               onChange={(e) => onChangeAiPrompt(e.target.value)}
-              placeholder='Ask GridGit AI... (e.g. "Sort highest to lowest", "Add 18% tax", "Remove duplicates")'
+              placeholder='Ask GridGit AI... (e.g. "Sort highest to lowest", "Add 18% GST column", "Calculate variance % vs target")'
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F8FAFC] border border-slate-200 rounded-lg text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#4F46E5]"
             />
           </div>

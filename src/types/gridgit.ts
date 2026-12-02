@@ -118,3 +118,19 @@ export interface FormulaExplanation {
 }
 
 export type ActiveView = 'spreadsheet' | 'dashboard' | 'reviews' | 'templates';
+
+export type PresentationTheme = 'executive_navy' | 'slate_minimal' | 'emerald_growth';
+
+export interface SavedProjectRecord {
+  id: string;
+  name: string;
+  updatedAt: string;
+  repo: GridRepo;
+  pinnedCharts: string[];
+  presentationTheme: PresentationTheme;
+  dimensionCol: ColKey;
+  yCol: ColKey;
+  compareCol: ColKey | 'AVG';
+  aggregation: 'sum' | 'avg' | 'count' | 'min' | 'max';
+  currency: '$' | '₹';
+}

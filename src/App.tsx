@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   COLLABORATORS,
   INITIAL_REPOS,
@@ -13,14 +13,12 @@ import {
   ColKey,
   Collaborator,
   GridRepo,
-  PRReviewThread,
+  PresentationTheme,
   PrivacyMode,
   PublicTemplate,
-  ReviewTargetType,
+  SavedProjectRecord,
   SheetRow,
-  SignOffType,
   VersionSnapshot,
-  WhatIfState,
 } from './types/gridgit';
 import { evaluateCellValue, parseNumeric } from './utils/formulaEngine';
 import { ParsedInstantData, detectColumnsFromRows } from './utils/instantDataParser';
@@ -31,13 +29,27 @@ import {
   CurrencySymbol,
   buildBiModel,
 } from './utils/biAggregation';
+import { AllBiChartKind } from './utils/biChartExport';
+import { importSpreadsheetFile } from './utils/xlsxUtils';
 import { TopWorkspaceBar } from './components/TopWorkspaceBar';
 import { SpreadsheetView, WorkspaceLayoutMode } from './components/SpreadsheetView';
-import { PowerBIDashboardView } from './components/PowerBIDashboardView';
-import { ReviewsAuditView } from './components/ReviewsAuditView';
 import { TemplatesGalleryView } from './components/TemplatesGalleryView';
 import { InviteShareModal } from './components/InviteShareModal';
 import { PresentationStoryModal } from './components/PresentationStoryModal';
+import { SavedProjectsModal } from './components/SavedProjectsModal';
+
+const SAVED_PROJECTS_STORAGE_KEY = 'gridgit_saved_projects_v1';
+
+function loadSavedProjects(): SavedProjectRecord[] {
+  try {
+    const raw = window.localStorage.getItem(SAVED_PROJECTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedProjectRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 function makeHash(): string {
   return Math.random().toString(16).slice(2, 9);
@@ -85,14 +97,6 @@ export default function App() {
     targetLinePct: 0,
   });
 
-  // Executive Summary What-If state
-  const [whatIf, setWhatIf] = useState<WhatIfState>({
-    expanded: false,
-    revenueGrowthPct: 0,
-    costVariancePct: 0,
-    opsSpendPct: 0,
-  });
-
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [extractingAi, setExtractingAi] = useState(false);
@@ -100,10 +104,26 @@ export default function App() {
   const [aiError, setAiError] = useState<string | null>(null);
 
   const [insightsLoading, setInsightsLoading] = useState(false);
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [generatingWorkspace, setGeneratingWorkspace] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
+
+  const [pinnedCharts, setPinnedCharts] = useState<AllBiChartKind[]>([]);
+  const [presentationTheme, setPresentationTheme] =
+    useState<PresentationTheme>('executive_navy');
+  const [savedProjects, setSavedProjects] = useState<SavedProjectRecord[]>(() =>
+    loadSavedProjects()
+  );
+  const [savedProjectsOpen, setSavedProjectsOpen] = useState(false);
+  const [savedProjectsFocusSave, setSavedProjectsFocusSave] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SAVED_PROJECTS_STORAGE_KEY, JSON.stringify(savedProjects));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [savedProjects]);
 
   const activeRepo = useMemo(
     () => repos.find((r) => r.id === activeRepoId) ?? repos[0],
@@ -283,7 +303,7 @@ export default function App() {
     }));
     setAiStatusMessage(
       removed > 0
-        ? `Removed ${removed} duplicate row(s) and updated all 11 charts.`
+        ? `Removed ${removed} duplicate row(s) and updated all 14 charts.`
         : 'Dataset checked — no duplicate categories found.'
     );
   };
@@ -468,7 +488,7 @@ export default function App() {
       setCompareCol('E');
       setFilters({ dimensionFilter: 'ALL', region: 'ALL', status: 'ALL' });
       setAiStatusMessage(
-        data.summaryText || `Extracted ${builtRows.length} structured rows into all 11 charts.`
+        data.summaryText || `Extracted ${builtRows.length} structured rows into all 14 charts.`
       );
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to parse unstructured text.');
@@ -656,57 +676,141 @@ export default function App() {
     }
   };
 
-  const handleSaveWhatIfVersion = () => {
-    const nextVersionNumber = activeRepo.versions.length + 1;
-    const newVerId = `v${nextVersionNumber}`;
-    const label = `v${nextVersionNumber}.0: What-If (${whatIf.revenueGrowthPct >= 0 ? '+' : ''}${whatIf.revenueGrowthPct}% Rev)`;
+  const handleTogglePinChart = (kind: AllBiChartKind) => {
+    setPinnedCharts((prev) =>
+      prev.includes(kind) ? prev.filter((k) => k !== kind) : [...prev, kind]
+    );
+  };
 
-    const simulatedRows: SheetRow[] = activeVersion.rows.map((r, rIdx) => {
-      const baseRev = parseNumeric(evaluateCellValue(activeVersion.rows, rIdx, 'D'));
-      const baseCost = parseNumeric(evaluateCellValue(activeVersion.rows, rIdx, 'E'));
-      const isMarketingOrOps = /marketing|ops|advisory|demand|supply/i.test(r.cells.A || '');
-      const simRev = Math.round(baseRev * (1 + whatIf.revenueGrowthPct / 100));
-      const opsAdj = isMarketingOrOps ? whatIf.opsSpendPct / 100 : 0;
-      const simCost = Math.round(baseCost * (1 + whatIf.costVariancePct / 100 + opsAdj));
-      const excelRow = rIdx + 2;
+  const handleSaveProject = (name: string) => {
+    const repoCopy: GridRepo = {
+      ...activeRepo,
+      title: name,
+      versions: activeRepo.versions.map((v) => ({ ...v, rows: cloneRows(v.rows) })),
+      reviews: [...activeRepo.reviews],
+      auditLog: [...activeRepo.auditLog],
+    };
+    const record: SavedProjectRecord = {
+      id: `proj-${Date.now()}`,
+      name,
+      updatedAt: nowTimestamp(),
+      repo: repoCopy,
+      pinnedCharts: [...pinnedCharts],
+      presentationTheme,
+      dimensionCol,
+      yCol,
+      compareCol,
+      aggregation,
+      currency,
+    };
+    setSavedProjects((prev) => [record, ...prev]);
+    setAiStatusMessage(`Saved workspace "${name}" to My Saved Projects.`);
+  };
 
-      return {
-        id: r.id,
-        cells: {
-          ...r.cells,
-          D: String(simRev),
-          E: String(simCost),
-          F: `=(D${excelRow}-E${excelRow})/D${excelRow}`,
-        },
-        flags: r.flags ? { ...r.flags } : undefined,
-      };
+  const handleOpenProject = (proj: SavedProjectRecord) => {
+    const restoredRepo: GridRepo = {
+      ...proj.repo,
+      id: proj.repo.id.startsWith('saved-') ? proj.repo.id : `saved-${proj.id}`,
+      versions: proj.repo.versions.map((v) => ({ ...v, rows: cloneRows(v.rows) })),
+    };
+    setRepos((prev) => {
+      const exists = prev.some((r) => r.id === restoredRepo.id);
+      return exists
+        ? prev.map((r) => (r.id === restoredRepo.id ? restoredRepo : r))
+        : [restoredRepo, ...prev];
     });
+    setActiveRepoId(restoredRepo.id);
+    setPinnedCharts(
+      (Array.isArray(proj.pinnedCharts) ? proj.pinnedCharts : []) as AllBiChartKind[]
+    );
+    setPresentationTheme(proj.presentationTheme || 'executive_navy');
+    setDimensionCol(proj.dimensionCol || 'A');
+    setYCol(proj.yCol || 'D');
+    setCompareCol(proj.compareCol || 'AVG');
+    setAggregation(proj.aggregation || 'sum');
+    setCurrency(proj.currency || '$');
+    setFilters({ dimensionFilter: 'ALL', region: 'ALL', status: 'ALL' });
+    setActiveView('spreadsheet');
+    setAiStatusMessage(`Loaded saved project "${proj.name}".`);
+  };
 
-    updateActiveRepo((repo) => ({
-      ...repo,
-      activeVersionId: newVerId,
+  const handleDuplicateProject = (projectId: string) => {
+    const target = savedProjects.find((p) => p.id === projectId);
+    if (!target) return;
+    const copy: SavedProjectRecord = {
+      ...target,
+      id: `proj-${Date.now()}`,
+      name: `${target.name} (Copy)`,
+      updatedAt: nowTimestamp(),
+      repo: {
+        ...target.repo,
+        title: `${target.repo.title} (Copy)`,
+        versions: target.repo.versions.map((v) => ({ ...v, rows: cloneRows(v.rows) })),
+      },
+      pinnedCharts: [...target.pinnedCharts],
+    };
+    setSavedProjects((prev) => [copy, ...prev]);
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    setSavedProjects((prev) => prev.filter((p) => p.id !== projectId));
+  };
+
+  const handleImportProjectRecord = (proj: SavedProjectRecord) => {
+    setSavedProjects((prev) => [proj, ...prev]);
+    handleOpenProject(proj);
+  };
+
+  const handleImportWorkbookIntoNewProject = (
+    name: string,
+    parsed: Awaited<ReturnType<typeof importSpreadsheetFile>>
+  ) => {
+    const detected = detectColumnsFromRows(parsed.rows, parsed.headers);
+    const numCols = parsed.numericCols || detected.numericCols;
+    const pctCols = parsed.percentCols || detected.percentCols;
+    const newRepo: GridRepo = {
+      id: `imp-proj-${Date.now()}`,
+      title: name,
+      slug: `saved/${name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`,
+      description: `Imported workbook (${parsed.rows.length} rows)`,
+      privacy: 'private',
+      category: 'Imported Project',
+      forksCount: 0,
+      headers: parsed.headers,
+      numericCols: numCols,
+      percentCols: pctCols,
+      activeVersionId: 'v1',
       versions: [
-        ...repo.versions,
         {
-          id: newVerId,
-          label,
+          id: 'v1',
+          label: 'v1.0: Imported Workbook',
           timestamp: nowTimestamp(),
           author: 'Elena Vance',
-          summary: `Saved What-If scenario (Rev ${whatIf.revenueGrowthPct}%, Cost ${whatIf.costVariancePct}%, Ops ${whatIf.opsSpendPct}%)`,
-          rows: simulatedRows,
+          summary: `Imported ${parsed.rows.length} rows`,
+          rows: parsed.rows,
         },
       ],
-      auditLog: appendCommit(
-        repo,
-        `Saved ${label} snapshot`,
-        `~${simulatedRows.length} rows`,
-        'what-if',
-        `v${nextVersionNumber}.0`
-      ),
-    }));
-
-    setWhatIf({ expanded: false, revenueGrowthPct: 0, costVariancePct: 0, opsSpendPct: 0 });
-    setAiStatusMessage(`Saved scenario snapshot "${label}" and updated version history.`);
+      executiveInsights: [
+        `Loaded ${parsed.rows.length} rows across ${parsed.headers.filter(Boolean).length} columns.`,
+      ],
+      reviews: [],
+      auditLog: [],
+    };
+    const record: SavedProjectRecord = {
+      id: `proj-${Date.now()}`,
+      name,
+      updatedAt: nowTimestamp(),
+      repo: newRepo,
+      pinnedCharts: [],
+      presentationTheme,
+      dimensionCol: 'A',
+      yCol: parsed.primaryValueCol || numCols[0] || 'D',
+      compareCol: parsed.secondaryValueCol || numCols[1] || 'AVG',
+      aggregation: 'sum',
+      currency,
+    };
+    setSavedProjects((prev) => [record, ...prev]);
+    handleOpenProject(record);
   };
 
   const handleRefreshInsights = async () => {
@@ -748,150 +852,6 @@ export default function App() {
     } finally {
       setInsightsLoading(false);
     }
-  };
-
-  const handleResolveWithAi = async (reviewId: string) => {
-    const targetReview = activeRepo.reviews.find((r) => r.id === reviewId);
-    if (!targetReview) return;
-    setResolvingId(reviewId);
-    setAiError(null);
-    try {
-      const res = await fetch('/api/ai/resolve-comment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          commentText: targetReview.comment,
-          targetRef: targetReview.targetRef,
-          headers: activeRepo.headers,
-          rows: activeVersion.rows.map((r) => ({ id: r.id, cells: r.cells })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to resolve review with AI.');
-
-      const cellEdits: Array<{
-        rowIndex: number;
-        colKey: string;
-        value: string;
-        flag?: string;
-      }> = Array.isArray(data.cellEdits) ? data.cellEdits : [];
-
-      updateActiveRepo((repo) => {
-        const updatedVersions = repo.versions.map((v) => {
-          if (v.id !== repo.activeVersionId) return v;
-          const nextRows = cloneRows(v.rows);
-          cellEdits.forEach((edit) => {
-            const row = nextRows[edit.rowIndex];
-            const col = edit.colKey?.toUpperCase() as ColKey;
-            if (!row || !COL_KEYS.includes(col)) return;
-            row.cells[col] = edit.value;
-            if (edit.flag && ['red', 'amber', 'emerald', 'none'].includes(edit.flag)) {
-              row.flags = { ...(row.flags || {}), [col]: edit.flag as CellFlag };
-            }
-          });
-          return { ...v, rows: nextRows };
-        });
-
-        const updatedReviews = repo.reviews.map((rev) =>
-          rev.id === reviewId
-            ? {
-                ...rev,
-                resolved: true,
-                replies: [
-                  ...rev.replies,
-                  {
-                    id: `rep-${Date.now()}`,
-                    author: 'GridGit AI',
-                    text: data.resolutionSummary || 'Applied AI-recommended adjustment.',
-                    timestamp: 'Just now',
-                  },
-                ],
-              }
-            : rev
-        );
-
-        return {
-          ...repo,
-          versions: updatedVersions,
-          reviews: updatedReviews,
-          auditLog: appendCommit(
-            repo,
-            data.commitMessage || `Resolved PR review on ${targetReview.targetRef}`,
-            `~${cellEdits.length} cells`,
-            'ai'
-          ),
-        };
-      });
-
-      setAiStatusMessage(
-        data.resolutionSummary || `Resolved review on ${targetReview.targetRef}.`
-      );
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to resolve comment with AI.');
-    } finally {
-      setResolvingId(null);
-    }
-  };
-
-  const handleSetSignOff = (reviewId: string, signOff: SignOffType) => {
-    updateActiveRepo((repo) => ({
-      ...repo,
-      reviews: repo.reviews.map((r) =>
-        r.id === reviewId
-          ? { ...r, signOff, resolved: signOff !== 'none' ? true : r.resolved }
-          : r
-      ),
-      auditLog: appendCommit(
-        repo,
-        signOff === 'none'
-          ? 'Cleared review sign-off status'
-          : `Signed off review (${signOff === 'faculty_verified' ? 'Faculty Verified' : 'Manager Approved'})`,
-        'PR sign-off',
-        'manual'
-      ),
-    }));
-  };
-
-  const handleAddReviewThread = (
-    targetType: ReviewTargetType,
-    targetRef: string,
-    comment: string
-  ) => {
-    const newThread: PRReviewThread = {
-      id: `rev-${Date.now()}`,
-      targetType,
-      targetRef,
-      authorName: 'Elena Vance',
-      authorRole: 'Finance Lead',
-      authorAvatar:
-        collaborators[0]?.avatar || '/src/assets/images/avatar_finance_lead_1796224632095.jpg',
-      comment,
-      timestamp: 'Just now',
-      resolved: false,
-      signOff: 'none',
-      replies: [],
-    };
-    updateActiveRepo((repo) => ({
-      ...repo,
-      reviews: [newThread, ...repo.reviews],
-    }));
-  };
-
-  const handleAddReply = (reviewId: string, text: string) => {
-    updateActiveRepo((repo) => ({
-      ...repo,
-      reviews: repo.reviews.map((r) =>
-        r.id === reviewId
-          ? {
-              ...r,
-              replies: [
-                ...r.replies,
-                { id: `rep-${Date.now()}`, author: 'Elena Vance', text, timestamp: 'Just now' },
-              ],
-            }
-          : r
-      ),
-    }));
   };
 
   const handleForkRepo = () => {
@@ -988,7 +948,7 @@ export default function App() {
     setActiveRepoId(newId);
     setActiveView('spreadsheet');
     setLayoutMode('stacked');
-    setAiStatusMessage(`Forked template "${tpl.title}" — all 11 charts ready.`);
+    setAiStatusMessage(`Forked template "${tpl.title}" — all 14 charts ready.`);
   };
 
   const handleGenerateWorkspace = async (prompt: string, privacy: PrivacyMode) => {
@@ -1101,7 +1061,7 @@ export default function App() {
       setActiveRepoId(newId);
       setActiveView('spreadsheet');
       setLayoutMode('stacked');
-      setAiStatusMessage(`Created "${newRepo.title}" with all 11 live charts.`);
+      setAiStatusMessage(`Created "${newRepo.title}" with all 14 live charts.`);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to generate workspace.');
     } finally {
@@ -1147,8 +1107,6 @@ export default function App() {
     }));
   };
 
-  const unresolvedReviewCount = activeRepo.reviews.filter((r) => !r.resolved).length;
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <TopWorkspaceBar
@@ -1175,17 +1133,26 @@ export default function App() {
         onForkRepo={handleForkRepo}
         onOpenInvite={() => setInviteOpen(true)}
         onOpenPresentation={() => setPresentationOpen(true)}
+        onOpenSaveWorkspace={() => {
+          setSavedProjectsFocusSave(true);
+          setSavedProjectsOpen(true);
+        }}
+        onOpenSavedProjects={() => {
+          setSavedProjectsFocusSave(false);
+          setSavedProjectsOpen(true);
+        }}
+        savedProjectsCount={savedProjects.length}
+        pinnedChartsCount={pinnedCharts.length}
         aiStatusMessage={aiStatusMessage}
         aiError={aiError}
         onDismissAiBanner={() => {
           setAiStatusMessage(null);
           setAiError(null);
         }}
-        unresolvedReviewCount={unresolvedReviewCount}
       />
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 py-5 no-print">
-        {activeView === 'spreadsheet' && (
+        {activeView !== 'templates' && (
           <SpreadsheetView
             repo={activeRepo}
             activeRows={activeVersion.rows}
@@ -1230,45 +1197,8 @@ export default function App() {
             onExtractUnstructuredAi={handleExtractUnstructuredAi}
             extractingAi={extractingAi}
             onApiError={(msg) => setAiError(msg)}
-          />
-        )}
-
-        {activeView === 'dashboard' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-2.5">
-              <span className="text-xs font-medium text-slate-600">
-                Executive Summary &amp; Scenario Modeling · Live synced with Visual Studio
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveView('spreadsheet')}
-                className="px-3 py-1.5 text-xs font-semibold text-[#4F46E5] bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer"
-              >
-                Back to Visual Studio
-              </button>
-            </div>
-            <PowerBIDashboardView
-              repo={activeRepo}
-              activeRows={activeVersion.rows}
-              v1Rows={v1Rows}
-              whatIf={whatIf}
-              onChangeWhatIf={setWhatIf}
-              onSaveWhatIfVersion={handleSaveWhatIfVersion}
-              onRefreshInsights={handleRefreshInsights}
-              insightsLoading={insightsLoading}
-            />
-          </div>
-        )}
-
-        {activeView === 'reviews' && (
-          <ReviewsAuditView
-            repo={activeRepo}
-            collaborators={collaborators}
-            onResolveWithAi={handleResolveWithAi}
-            resolvingId={resolvingId}
-            onSetSignOff={handleSetSignOff}
-            onAddReviewThread={handleAddReviewThread}
-            onAddReply={handleAddReply}
+            pinnedCharts={pinnedCharts}
+            onTogglePinChart={handleTogglePinChart}
           />
         )}
 
@@ -1301,6 +1231,9 @@ export default function App() {
         currency={currency}
         isPercent={activeRepo.percentCols.includes(yCol)}
         isCount={aggregation === 'count'}
+        pinnedCharts={pinnedCharts}
+        theme={presentationTheme}
+        onChangeTheme={setPresentationTheme}
         onRefreshInsights={handleRefreshInsights}
         insightsLoading={insightsLoading}
         activeDimensionFilter={filters.dimensionFilter}
@@ -1310,6 +1243,22 @@ export default function App() {
             dimensionFilter: prev.dimensionFilter === label ? 'ALL' : label,
           }))
         }
+      />
+
+      <SavedProjectsModal
+        open={savedProjectsOpen}
+        initialFocusSave={savedProjectsFocusSave}
+        onClose={() => setSavedProjectsOpen(false)}
+        projects={savedProjects}
+        activeProjectName={activeRepo.title}
+        activePinnedCount={pinnedCharts.length}
+        activeTheme={presentationTheme}
+        onSaveProject={handleSaveProject}
+        onOpenProject={handleOpenProject}
+        onDuplicateProject={handleDuplicateProject}
+        onDeleteProject={handleDeleteProject}
+        onImportProjectRecord={handleImportProjectRecord}
+        onImportWorkbookIntoNewProject={handleImportWorkbookIntoNewProject}
       />
     </div>
   );
