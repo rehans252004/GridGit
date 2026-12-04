@@ -1,21 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { COLLABORATORS, INITIAL_REPOS } from './data/datasets';
 import {
-  COLLABORATORS,
-  INITIAL_REPOS,
-  PUBLIC_TEMPLATES,
-  RECRUITABLE_CANDIDATES,
-} from './data/datasets';
-import {
-  ActiveView,
   AuditCommit,
   COL_KEYS,
   CellFlag,
   ColKey,
-  Collaborator,
   GridRepo,
   PresentationTheme,
-  PrivacyMode,
-  PublicTemplate,
   SavedProjectRecord,
   SheetRow,
   VersionSnapshot,
@@ -33,8 +24,6 @@ import { AllBiChartKind } from './utils/biChartExport';
 import { importSpreadsheetFile } from './utils/xlsxUtils';
 import { TopWorkspaceBar } from './components/TopWorkspaceBar';
 import { SpreadsheetView, WorkspaceLayoutMode } from './components/SpreadsheetView';
-import { TemplatesGalleryView } from './components/TemplatesGalleryView';
-import { InviteShareModal } from './components/InviteShareModal';
 import { PresentationStoryModal } from './components/PresentationStoryModal';
 import { SavedProjectsModal } from './components/SavedProjectsModal';
 
@@ -74,11 +63,8 @@ function cloneRows(rows: SheetRow[]): SheetRow[] {
 export default function App() {
   const [repos, setRepos] = useState<GridRepo[]>(INITIAL_REPOS);
   const [activeRepoId, setActiveRepoId] = useState<string>(INITIAL_REPOS[0].id);
-  const [activeView, setActiveView] = useState<ActiveView>('spreadsheet');
   const [layoutMode, setLayoutMode] = useState<WorkspaceLayoutMode>('stacked');
   const [compareDiff, setCompareDiff] = useState<boolean>(false);
-  const [collaborators, setCollaborators] = useState<Collaborator[]>(COLLABORATORS);
-  const [templates, setTemplates] = useState<PublicTemplate[]>(PUBLIC_TEMPLATES);
 
   // Axis, Aggregation, Slicers, Currency & What-If state
   const [currency, setCurrency] = useState<CurrencySymbol>('$');
@@ -104,8 +90,6 @@ export default function App() {
   const [aiError, setAiError] = useState<string | null>(null);
 
   const [insightsLoading, setInsightsLoading] = useState(false);
-  const [generatingWorkspace, setGeneratingWorkspace] = useState(false);
-  const [inviteOpen, setInviteOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
 
   const [pinnedCharts, setPinnedCharts] = useState<AllBiChartKind[]>([]);
@@ -730,7 +714,6 @@ export default function App() {
     setAggregation(proj.aggregation || 'sum');
     setCurrency(proj.currency || '$');
     setFilters({ dimensionFilter: 'ALL', region: 'ALL', status: 'ALL' });
-    setActiveView('spreadsheet');
     setAiStatusMessage(`Loaded saved project "${proj.name}".`);
   };
 
@@ -854,264 +837,9 @@ export default function App() {
     }
   };
 
-  const handleForkRepo = () => {
-    const forkedId = `${activeRepo.id}-fork-${Date.now()}`;
-    const forkedRepo: GridRepo = {
-      ...activeRepo,
-      id: forkedId,
-      title: `${activeRepo.title} (Fork)`,
-      slug: `workspace/${activeRepo.slug.split('/').pop()}-fork`,
-      privacy: 'private',
-      forksCount: 0,
-      versions: activeRepo.versions.map((v) => ({ ...v, rows: cloneRows(v.rows) })),
-      reviews: [...activeRepo.reviews],
-      auditLog: [
-        {
-          id: `c-${Date.now()}`,
-          hash: makeHash(),
-          timestamp: nowTimestamp(),
-          author: 'Elena Vance',
-          versionTag: 'v2.0',
-          message: `Forked repository from ${activeRepo.slug}`,
-          diffStats: `${activeVersion.rows.length} rows`,
-          source: 'fork',
-        },
-        ...activeRepo.auditLog,
-      ],
-    };
-    setRepos((prev) => [
-      ...prev.map((r) =>
-        r.id === activeRepo.id ? { ...r, forksCount: r.forksCount + 1 } : r
-      ),
-      forkedRepo,
-    ]);
-    setActiveRepoId(forkedId);
-    setAiStatusMessage(`Forked "${activeRepo.title}" into your Private Vault.`);
-  };
-
-  const handleForkTemplate = (tpl: PublicTemplate) => {
-    const newId = `fork-${tpl.id}-${Date.now()}`;
-    const v1RowsCopy = tpl.rows.map((r) => ({
-      id: r.id,
-      cells: { ...r.cells, F: '25.0' },
-    }));
-    const newRepo: GridRepo = {
-      id: newId,
-      title: `${tpl.title} (Fork)`,
-      slug: `my-team/${tpl.slug.split('/').pop()}`,
-      description: tpl.description,
-      privacy: 'private',
-      category: tpl.category,
-      forksCount: 0,
-      headers: tpl.headers,
-      numericCols: ['D', 'E'],
-      percentCols: ['F'],
-      activeVersionId: 'v2',
-      versions: [
-        {
-          id: 'v1',
-          label: 'v1.0: Template Baseline',
-          timestamp: nowTimestamp(),
-          author: tpl.author,
-          summary: 'Original public template baseline.',
-          rows: v1RowsCopy,
-        },
-        {
-          id: 'v2',
-          label: 'v2.0: Forked Active Model',
-          timestamp: nowTimestamp(),
-          author: 'Elena Vance',
-          summary: `Forked from ${tpl.slug} with live Excel formulas.`,
-          rows: cloneRows(tpl.rows),
-        },
-      ],
-      executiveInsights: [...tpl.insights],
-      reviews: [],
-      auditLog: [
-        {
-          id: `c-${Date.now()}`,
-          hash: makeHash(),
-          timestamp: nowTimestamp(),
-          author: 'Elena Vance',
-          versionTag: 'v2.0',
-          message: `Forked public template "${tpl.title}" by ${tpl.author}`,
-          diffStats: `+${tpl.rows.length} rows`,
-          source: 'fork',
-        },
-      ],
-    };
-
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === tpl.id ? { ...t, forksCount: t.forksCount + 1 } : t))
-    );
-    setRepos((prev) => [...prev, newRepo]);
-    setActiveRepoId(newId);
-    setActiveView('spreadsheet');
-    setLayoutMode('stacked');
-    setAiStatusMessage(`Forked template "${tpl.title}" — all 14 charts ready.`);
-  };
-
-  const handleGenerateWorkspace = async (prompt: string, privacy: PrivacyMode) => {
-    setGeneratingWorkspace(true);
-    setAiError(null);
-    setAiStatusMessage(null);
-    try {
-      const res = await fetch('/api/ai/generate-workspace', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, privacy }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to generate workspace.');
-
-      const rawRows: Array<Record<ColKey, string>> = Array.isArray(data.rows) ? data.rows : [];
-      const builtRows: SheetRow[] = rawRows.map((cells, idx) => ({
-        id: `gen-row-${Date.now()}-${idx}`,
-        cells: {
-          A: cells.A || `Line Item ${idx + 1}`,
-          B: cells.B || 'North America',
-          C: cells.C || 'Elena Vance',
-          D: cells.D || '100000',
-          E: cells.E || '70000',
-          F: cells.F || `=(D${idx + 2}-E${idx + 2})/D${idx + 2}`,
-          G: cells.G || 'On Track',
-        },
-      }));
-
-      const headersArr =
-        Array.isArray(data.headers) && data.headers.length === 7
-          ? (data.headers as [string, string, string, string, string, string, string])
-          : ([
-              'Line Item',
-              'Region',
-              'Owner',
-              'Revenue ($)',
-              'Cost ($)',
-              'Margin %',
-              'Status',
-            ] as [string, string, string, string, string, string, string]);
-
-      const newId = `gen-${Date.now()}`;
-      const newRepo: GridRepo = {
-        id: newId,
-        title: data.title || 'AI Generated Model',
-        slug: data.slug || `gridgit/model-${Date.now().toString().slice(-4)}`,
-        description: data.description || prompt,
-        privacy,
-        category: 'AI Generated',
-        forksCount: 0,
-        headers: headersArr,
-        numericCols: ['D', 'E'],
-        percentCols: ['F'],
-        activeVersionId: 'v2',
-        versions: [
-          {
-            id: 'v1',
-            label: 'v1.0: Initial Draft',
-            timestamp: nowTimestamp(),
-            author: 'GridGit AI',
-            summary: 'Initial draft prior to formula normalization.',
-            rows: builtRows.map((r) => ({ id: r.id, cells: { ...r.cells, F: '25.0' } })),
-          },
-          {
-            id: 'v2',
-            label: 'v2.0: AI Generated & Linked',
-            timestamp: nowTimestamp(),
-            author: 'GridGit AI',
-            summary: `Generated from prompt: "${prompt}"`,
-            rows: builtRows,
-          },
-        ],
-        executiveInsights:
-          Array.isArray(data.insights) && data.insights.length > 0
-            ? data.insights
-            : ['Workspace generated with live formula linkage to all 11 charts.'],
-        reviews: data.initialReviewComment
-          ? [
-              {
-                id: `rev-gen-${Date.now()}`,
-                targetType: 'cell',
-                targetRef: 'Cell E2',
-                authorName: 'Prof. David Miller',
-                authorRole: 'Academic Reviewer',
-                authorAvatar: '/src/assets/images/avatar_academic_reviewer_1796224633425.jpg',
-                comment: data.initialReviewComment,
-                timestamp: 'Just now',
-                resolved: false,
-                signOff: 'none',
-                replies: [],
-              },
-            ]
-          : [],
-        auditLog: [
-          {
-            id: `c-gen-${Date.now()}`,
-            hash: makeHash(),
-            timestamp: nowTimestamp(),
-            author: 'GridGit AI',
-            versionTag: 'v2.0',
-            message: `Generated multi-tab workbook + visual gallery from prompt`,
-            diffStats: `+${builtRows.length} rows`,
-            source: 'ai',
-          },
-        ],
-      };
-
-      setRepos((prev) => [...prev, newRepo]);
-      setActiveRepoId(newId);
-      setActiveView('spreadsheet');
-      setLayoutMode('stacked');
-      setAiStatusMessage(`Created "${newRepo.title}" with all 14 live charts.`);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to generate workspace.');
-    } finally {
-      setGeneratingWorkspace(false);
-    }
-  };
-
-  const handleRecruitCandidate = (candidate: Collaborator) => {
-    setCollaborators((prev) => {
-      if (prev.some((c) => c.id === candidate.id)) return prev;
-      return [...prev, { ...candidate, availability: 'Added to active repo' }];
-    });
-    updateActiveRepo((repo) => ({
-      ...repo,
-      auditLog: appendCommit(
-        repo,
-        `Added ${candidate.name} (${candidate.role}) to repository team`,
-        '+1 member',
-        'manual'
-      ),
-    }));
-  };
-
-  const handleInviteEmail = (email: string, role: string) => {
-    const cleanName = email.split('@')[0].replace(/[._-]/g, ' ');
-    const displayName = cleanName.replace(/\b\w/g, (c) => c.toUpperCase());
-    const newCollab: Collaborator = {
-      id: `invited-${Date.now()}`,
-      name: displayName || email,
-      role,
-      department: 'Invited Collaborator',
-      avatar: '/src/assets/images/avatar_data_analyst_1796224632663.jpg',
-      accentColor: '#4F46E5',
-      specialty: role,
-      availability: 'Invited via Share modal',
-      assignedRows: 1,
-      completedRows: 0,
-    };
-    setCollaborators((prev) => [...prev, newCollab]);
-    updateActiveRepo((repo) => ({
-      ...repo,
-      auditLog: appendCommit(repo, `Invited ${email} as ${role}`, '+1 member', 'manual'),
-    }));
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <TopWorkspaceBar
-        activeView={activeView}
-        onSelectView={setActiveView}
         repos={repos}
         activeRepo={activeRepo}
         onSelectRepo={(id) => {
@@ -1121,17 +849,11 @@ export default function App() {
           setAiStatusMessage(null);
           setAiError(null);
         }}
-        onTogglePrivacy={(privacy) =>
-          updateActiveRepo((repo) => ({ ...repo, privacy }))
-        }
         onSelectVersion={(versionId) =>
           updateActiveRepo((repo) => ({ ...repo, activeVersionId: versionId }))
         }
         compareDiff={compareDiff}
         onToggleCompareDiff={() => setCompareDiff((prev) => !prev)}
-        collaborators={collaborators}
-        onForkRepo={handleForkRepo}
-        onOpenInvite={() => setInviteOpen(true)}
         onOpenPresentation={() => setPresentationOpen(true)}
         onOpenSaveWorkspace={() => {
           setSavedProjectsFocusSave(true);
@@ -1152,76 +874,51 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-6 py-5 no-print">
-        {activeView !== 'templates' && (
-          <SpreadsheetView
-            repo={activeRepo}
-            activeRows={activeVersion.rows}
-            v1Rows={v1Rows}
-            compareDiff={compareDiff}
-            onToggleCompareDiff={() => setCompareDiff((prev) => !prev)}
-            collaborators={collaborators}
-            layoutMode={layoutMode}
-            onChangeLayoutMode={(mode) => {
-              setLayoutMode(mode);
-              setActiveView('spreadsheet');
-            }}
-            onLiveCellChange={handleLiveCellChange}
-            onCommitCellEdit={handleCommitCellEdit}
-            onAddRow={handleAddRow}
-            onImportSheet={handleImportSheet}
-            onApplyQuickData={handleApplyQuickData}
-            onSaveChartSnapshot={handleSaveChartSnapshot}
-            onDataPrepRemoveDuplicates={handleDataPrepRemoveDuplicates}
-            onDataPrepFixMissing={handleDataPrepFixMissing}
-            onDataPrepSortDesc={handleDataPrepSortDesc}
-            currency={currency}
-            onToggleCurrency={() => setCurrency((c) => (c === '$' ? '₹' : '$'))}
-            dimensionCol={dimensionCol}
-            onChangeDimensionCol={setDimensionCol}
-            yCol={yCol}
-            onChangeYCol={setYCol}
-            compareCol={compareCol}
-            onChangeCompareCol={setCompareCol}
-            aggregation={aggregation}
-            onChangeAggregation={setAggregation}
-            filters={filters}
-            onChangeFilters={setFilters}
-            whatIf={biWhatIf}
-            onChangeWhatIf={setBiWhatIf}
-            onSaveWhatIfVersion={handleSaveBiWhatIfVersion}
-            biModel={biModel}
-            aiPrompt={aiPrompt}
-            onChangeAiPrompt={setAiPrompt}
-            onRunAiPrompt={handleRunAiPrompt}
-            aiLoading={aiLoading}
-            onExtractUnstructuredAi={handleExtractUnstructuredAi}
-            extractingAi={extractingAi}
-            onApiError={(msg) => setAiError(msg)}
-            pinnedCharts={pinnedCharts}
-            onTogglePinChart={handleTogglePinChart}
-          />
-        )}
-
-        {activeView === 'templates' && (
-          <TemplatesGalleryView
-            templates={templates}
-            candidates={RECRUITABLE_CANDIDATES}
-            activeCollaborators={collaborators}
-            onForkTemplate={handleForkTemplate}
-            onRecruitCandidate={handleRecruitCandidate}
-            onGenerateWorkspace={handleGenerateWorkspace}
-            generatingWorkspace={generatingWorkspace}
-          />
-        )}
+        <SpreadsheetView
+          repo={activeRepo}
+          activeRows={activeVersion.rows}
+          v1Rows={v1Rows}
+          compareDiff={compareDiff}
+          onToggleCompareDiff={() => setCompareDiff((prev) => !prev)}
+          collaborators={COLLABORATORS}
+          layoutMode={layoutMode}
+          onChangeLayoutMode={setLayoutMode}
+          onLiveCellChange={handleLiveCellChange}
+          onCommitCellEdit={handleCommitCellEdit}
+          onAddRow={handleAddRow}
+          onImportSheet={handleImportSheet}
+          onApplyQuickData={handleApplyQuickData}
+          onSaveChartSnapshot={handleSaveChartSnapshot}
+          onDataPrepRemoveDuplicates={handleDataPrepRemoveDuplicates}
+          onDataPrepFixMissing={handleDataPrepFixMissing}
+          onDataPrepSortDesc={handleDataPrepSortDesc}
+          currency={currency}
+          onToggleCurrency={() => setCurrency((c) => (c === '$' ? '₹' : '$'))}
+          dimensionCol={dimensionCol}
+          onChangeDimensionCol={setDimensionCol}
+          yCol={yCol}
+          onChangeYCol={setYCol}
+          compareCol={compareCol}
+          onChangeCompareCol={setCompareCol}
+          aggregation={aggregation}
+          onChangeAggregation={setAggregation}
+          filters={filters}
+          onChangeFilters={setFilters}
+          whatIf={biWhatIf}
+          onChangeWhatIf={setBiWhatIf}
+          onSaveWhatIfVersion={handleSaveBiWhatIfVersion}
+          biModel={biModel}
+          aiPrompt={aiPrompt}
+          onChangeAiPrompt={setAiPrompt}
+          onRunAiPrompt={handleRunAiPrompt}
+          aiLoading={aiLoading}
+          onExtractUnstructuredAi={handleExtractUnstructuredAi}
+          extractingAi={extractingAi}
+          onApiError={(msg) => setAiError(msg)}
+          pinnedCharts={pinnedCharts}
+          onTogglePinChart={handleTogglePinChart}
+        />
       </main>
-
-      <InviteShareModal
-        open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        repo={activeRepo}
-        collaborators={collaborators}
-        onInviteEmail={handleInviteEmail}
-      />
 
       <PresentationStoryModal
         open={presentationOpen}
